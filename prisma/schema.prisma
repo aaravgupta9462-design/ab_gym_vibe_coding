@@ -1,0 +1,244 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String          @id @default(cuid())
+  name          String?
+  email         String?         @unique
+  password      String?
+  phone         String?
+  city          String?
+  role          String          @default("MEMBER") // MEMBER, ADMIN
+  image         String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  
+  // Relations
+  accounts      Account[]
+  sessions      Session[]
+  memberships   Membership[]
+  payments      Payment[]
+  goals         FitnessGoal[]
+  workoutLogs   WorkoutLog[]
+  progress      ProgressEntry[]
+}
+
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String?
+  access_token       String?
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String?
+  session_state      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Plan {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  price       Float
+  duration    Int          // In months
+  tier        String       // SILVER, GOLD, PLATINUM
+  description String?
+  features    String       // JSON string list (serialized string array)
+  popular     Boolean      @default(false)
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  memberships Membership[]
+}
+
+model Membership {
+  id         String    @id @default(cuid())
+  userId     String
+  planId     String
+  status     String    @default("PENDING") // ACTIVE, EXPIRED, PENDING
+  cardNumber String    @unique
+  startDate  DateTime
+  endDate    DateTime
+  autoRenew  Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan       Plan      @relation(fields: [planId], references: [id])
+  payments   Payment[]
+}
+
+model Payment {
+  id                 String      @id @default(cuid())
+  userId             String
+  membershipId       String?
+  amount             Float
+  currency           String      @default("INR")
+  status             String      @default("PENDING") // PENDING, SUCCESS, FAILED
+  razorpayOrderId    String      @unique
+  razorpayPaymentId  String?
+  razorpaySignature  String?
+  description        String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membership Membership? @relation(fields: [membershipId], references: [id])
+}
+
+model GymLocation {
+  id        String   @id @default(cuid())
+  name      String
+  city      String
+  state     String
+  address   String
+  phone     String?
+  email     String?
+  lat       Float
+  lng       Float
+  amenities String   // JSON string list (serialized string array)
+  timings   String
+  rating    Float    @default(4.0)
+  active    Boolean  @default(true)
+  imageUrl  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model WorkoutPlan {
+  id          String            @id @default(cuid())
+  name        String
+  slug        String            @unique
+  category    String
+  difficulty  String            // BEGINNER, INTERMEDIATE, ADVANCED
+  duration    Int               // In minutes
+  calories    Int               // Projected burn
+  description String?
+  imageUrl    String?
+  featured    Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  exercises   WorkoutExercise[]
+}
+
+model Exercise {
+  id           String            @id @default(cuid())
+  name         String
+  slug         String            @unique
+  muscleGroup  String            // Chest, Back, etc.
+  equipment    String            // Barbell, Dumbbell, etc.
+  difficulty   String            // BEGINNER, INTERMEDIATE, ADVANCED
+  instructions String            // Markdown or text details
+  tips         String            // JSON string list of tips (serialized string array)
+  videoUrl     String?
+  imageUrl     String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  workoutPlans WorkoutExercise[]
+  workoutLogs  WorkoutLog[]
+}
+
+model WorkoutExercise {
+  id            String      @id @default(cuid())
+  workoutPlanId String
+  exerciseId    String
+  sets          Int
+  reps          String      // e.g. "12" or "to failure"
+  restSeconds   Int         @default(60)
+  order         Int         @default(0)
+
+  workoutPlan   WorkoutPlan @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
+  exercise      Exercise    @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+}
+
+model FitnessGoal {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // WEIGHT, WORKOUT_COUNT, BODY_FAT, STRENGTH
+  title     String
+  target    Float
+  current   Float
+  unit      String   // kg, reps, mins, etc.
+  deadline  DateTime
+  status    String   @default("IN_PROGRESS") // IN_PROGRESS, COMPLETED, ARCHIVED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WorkoutLog {
+  id         String   @id @default(cuid())
+  userId     String
+  exerciseId String
+  sets       Int
+  reps       Int
+  weight     Float    // In kg
+  duration   Int?     // In minutes
+  notes      String?
+  date       DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+}
+
+model ProgressEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  weight    Float?   // In kg
+  bodyFat   Float?   // body fat percentage
+  chest     Float?   // In inches
+  waist     Float?   // In inches
+  hips      Float?   // In inches
+  biceps    Float?   // In inches
+  thighs    Float?   // In inches
+  notes     String?
+  date      DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model OtpToken {
+  id         String   @id @default(cuid())
+  phone      String
+  otp        String
+  expiresAt  DateTime
+  verified   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
